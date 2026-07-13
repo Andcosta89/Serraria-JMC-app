@@ -442,6 +442,7 @@ function renderMarceneiroDashboard() {
                 <button class="tab" data-tab="andamento">Em Andamento</button>
                 <button class="tab" data-tab="concluidos">Concluídos</button>
                 <button class="tab" data-tab="pagos">Pagos (Histórico)</button>
+                <button class="tab" data-tab="pagamentos">💰 Pagamentos</button>
             </div>
             
             <div id="tab-content">
@@ -459,6 +460,10 @@ function renderMarceneiroDashboard() {
             e.target.classList.add('active');
 
             const tabName = e.target.dataset.tab;
+            if (tabName === 'pagamentos') {
+                document.getElementById('tab-content').innerHTML = renderPagamentosMarceneiroTab();
+                return;
+            }
             let status = 'pendente';
             if (tabName === 'andamento') status = 'andamento';
             if (tabName === 'concluidos') status = 'concluido';
@@ -471,7 +476,7 @@ function renderMarceneiroDashboard() {
 
 function renderServicosMarceneiroTab(status) {
     let servicos;
-    
+
     if (status === 'pago') {
         servicos = state.servicos.filter(s => s.pago);
     } else {
@@ -499,6 +504,49 @@ function renderServicosMarceneiroTab(status) {
             ${servicos.map(servico => renderServicoCard(servico, false)).join('')}
         </div>
     `;
+}
+
+function renderPagamentosMarceneiroTab() {
+    const container = `
+        <div class="service-list">
+            <div id="pagamentos-marceneiro-lista">
+                <div class="empty-state"><div class="spinner"></div></div>
+            </div>
+        </div>
+    `;
+
+    setTimeout(async () => {
+        const listaDiv = document.getElementById('pagamentos-marceneiro-lista');
+        if (!listaDiv) return;
+        try {
+            const pagamentos = await api.getPagamentos({ marceneiro_id: state.usuario.id });
+            if (pagamentos.length === 0) {
+                listaDiv.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">💰</div>
+                        <p>Nenhum pagamento registrado</p>
+                    </div>
+                `;
+                return;
+            }
+            listaDiv.innerHTML = pagamentos.map(p => `
+                <div class="card service-card" style="margin-bottom: var(--space-md);">
+                    <div class="service-header">
+                        <div class="service-title">${p.observacao || 'Pagamento'}</div>
+                        <span class="badge badge-concluido">Recebido</span>
+                    </div>
+                    <div class="service-meta">
+                        <div class="service-meta-item">📅 ${formatarData(p.data)}</div>
+                    </div>
+                    <div class="service-value positive">${formatarMoeda(p.valor)}</div>
+                </div>
+            `).join('');
+        } catch (error) {
+            listaDiv.innerHTML = '<div class="empty-state"><p>Erro ao carregar pagamentos</p></div>';
+        }
+    }, 50);
+
+    return container;
 }
 
 // ========== COMPONENTES ==========
@@ -665,7 +713,7 @@ function openNovoPagamentoModal() {
                         
                         <div class="form-group">
                             <label class="form-label">Data *</label>
-                            <input type="date" class="form-input" id="data" required value="${new Date().toISOString().split('T')[0]}">
+                            <input type="date" class="form-input" id="data" required value="${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}">
                         </div>
                         
                         <div class="form-group">
@@ -1238,7 +1286,7 @@ window.openEditarServicoModal = function (id) {
     document.getElementById('marceneiro_id').value = servico.marceneiro_id; // Assume marceneiro_id changes are allowed
     document.getElementById('valor').value = servico.valor;
     if (servico.prazo) {
-        document.getElementById('prazo').value = new Date(servico.prazo).toISOString().split('T')[0];
+        document.getElementById('prazo').value = servico.prazo;
     }
 
     // Mostrar preview da imagem se existir
@@ -1288,7 +1336,9 @@ function formatarMoeda(valor) {
 
 function formatarData(data) {
     if (!data) return 'N/A';
-    return new Intl.DateTimeFormat('pt-BR').format(new Date(data));
+    // Append T00:00:00 to date-only strings to parse as local time, not UTC
+    const d = typeof data === 'string' && !data.includes('T') ? new Date(data + 'T00:00:00') : new Date(data);
+    return new Intl.DateTimeFormat('pt-BR').format(d);
 }
 
 // Iniciar aplicação
