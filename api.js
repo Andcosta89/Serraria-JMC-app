@@ -32,6 +32,10 @@ export async function getUsuarioAtual() {
         .eq('auth_id', user.id)
         .single();
 
+    if (usuario?.ativo === false) {
+        await logout();
+        return null;
+    }
     return usuario;
 }
 
@@ -132,6 +136,7 @@ export async function getMarceneiros() {
         .from('usuarios')
         .select('*')
         .eq('tipo', 'marceneiro')
+        .eq('ativo', true)
         .order('nome');
 
     if (error) throw error;

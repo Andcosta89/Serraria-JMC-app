@@ -1,5 +1,5 @@
 // Main.js - Aplicação principal
-import * as api from './api.js?v=4';
+import * as api from './api.js?v=5';
 import { filtrarServicos, resumirMarceneiros } from './financeiro.js?v=4';
 
 // Estado global da aplicação
@@ -131,6 +131,7 @@ async function handleLogin(e) {
     try {
         await api.login(email, senha);
         state.usuario = await api.getUsuarioAtual();
+        if (!state.usuario) throw new Error('Perfil indisponível');
         await carregarDados();
         renderDashboard();
     } catch (error) {
@@ -1243,6 +1244,15 @@ window.openNovoPagamentoModal = openNovoPagamentoModal;
 
 // ========== EDITAR / EXCLUIR PAGAMENTO ==========
 
+// Ao editar um registro antigo, mantenha o responsável mesmo se ele já saiu da equipe.
+function selecionarResponsavelOriginal(campo, registro) {
+    const id = registro.marceneiro_id;
+    if (id && registro.marceneiro && !state.marceneiros.some(m => m.id === id)) {
+        campo.add(new Option(`${registro.marceneiro.nome} (inativo)`, id));
+    }
+    campo.value = id || '';
+}
+
 window.openEditarPagamentoModal = async function (id) {
     // Buscar dados do pagamento
     let pagamento;
@@ -1304,6 +1314,7 @@ window.openEditarPagamentoModal = async function (id) {
         </div>
     `;
 
+    selecionarResponsavelOriginal(document.getElementById('edit-marceneiro_id'), pagamento);
     document.getElementById('editar-pagamento-form').addEventListener('submit', handleAtualizarPagamento);
 };
 
@@ -1361,7 +1372,7 @@ window.openEditarServicoModal = function (id) {
     document.getElementById('servico-id').value = servico.id;
     document.getElementById('titulo').value = servico.titulo;
     document.getElementById('descricao').value = servico.descricao || '';
-    document.getElementById('marceneiro_id').value = servico.marceneiro_id; // Assume marceneiro_id changes are allowed
+    selecionarResponsavelOriginal(document.getElementById('marceneiro_id'), servico);
     document.getElementById('valor').value = servico.valor;
     if (servico.prazo) {
         document.getElementById('prazo').value = servico.prazo;

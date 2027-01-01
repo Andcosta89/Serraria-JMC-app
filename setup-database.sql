@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     nome TEXT NOT NULL,
     email TEXT UNIQUE NOT NULL,
     tipo TEXT NOT NULL CHECK (tipo IN ('admin', 'marceneiro')),
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
     criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
