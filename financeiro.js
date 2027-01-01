@@ -14,7 +14,8 @@ function centavos(valor) {
 
 export function resumirMarceneiros(marceneiros, servicos, pagamentos, filtro) {
     const resumos = new Map(marceneiros.map(m => [m.id, {
-        nome: m.nome, producao: 0, numServicos: 0, saldo: 0,
+        nome: m.nome, terceirizado: m.terceirizado === true,
+        producao: 0, numServicos: 0, saldo: 0,
         ultimoAcerto: '', vales: 0, lancamentos: [], totalServicos: 0, totalPagamentos: 0
     }]));
 

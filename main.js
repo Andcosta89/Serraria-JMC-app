@@ -1,6 +1,6 @@
 // Main.js - Aplicação principal
 import * as api from './api.js?v=5';
-import { filtrarServicos, resumirMarceneiros } from './financeiro.js?v=4';
+import { filtrarServicos, resumirMarceneiros } from './financeiro.js?v=6';
 
 // Estado global da aplicação
 const state = {
@@ -343,7 +343,10 @@ function renderResumoMarceneiro(m, pessoal = false) {
         <article class="card marceneiro-card">
             <div class="marceneiro-cabecalho">
                 <div class="marceneiro-avatar" aria-hidden="true">${m.nome.charAt(0)}</div>
-                <h3>${pessoal ? 'Minha produção' : nome.innerHTML}</h3>
+                <div>
+                    <h3>${pessoal ? 'Minha produção' : nome.innerHTML}</h3>
+                    ${m.terceirizado && !pessoal ? '<small class="text-muted">Terceirizado</small>' : ''}
+                </div>
                 <div class="marceneiro-saldo">
                     Saldo geral
                     <strong class="finance-value ${m.saldo >= 0 ? 'positive' : 'negative'}">${formatarMoeda(m.saldo / 100)}</strong>

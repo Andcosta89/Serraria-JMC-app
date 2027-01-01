@@ -8,10 +8,15 @@ CREATE TABLE IF NOT EXISTS usuarios (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     auth_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
     nome TEXT NOT NULL,
-    email TEXT UNIQUE NOT NULL,
+    email TEXT UNIQUE,
     tipo TEXT NOT NULL CHECK (tipo IN ('admin', 'marceneiro')),
     ativo BOOLEAN NOT NULL DEFAULT TRUE,
-    criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    terceirizado BOOLEAN NOT NULL DEFAULT FALSE,
+    criado_em TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    CONSTRAINT usuarios_terceirizado_check CHECK (
+        (email IS NOT NULL OR terceirizado)
+        AND (NOT terceirizado OR tipo = 'marceneiro')
+    )
 );
 
 -- 2. TABELA DE SERVIÇOS
