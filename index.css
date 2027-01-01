@@ -917,46 +917,128 @@ h3 {
     opacity: 0.5;
 }
 
-/* Marceneiro Select (Admin) */
+/* Produção e vales (Admin) */
+.resumo-legenda {
+    margin: var(--space-md);
+}
+
+.resumo-legenda h3 {
+    color: var(--text-primary);
+    margin-bottom: var(--space-xs);
+}
+
+.resumo-legenda,
+.marceneiro-acerto,
+.marceneiro-saldo,
+.marceneiro-valores {
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+}
+
+.marceneiro-acerto {
+    margin-top: var(--space-md);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    padding-top: var(--space-sm);
+}
+
+.marceneiro-acerto summary {
+    cursor: pointer;
+    color: var(--success);
+    padding-top: var(--space-xs);
+    font-weight: 600;
+}
+
+.linha-vale {
+    display: flex;
+    justify-content: space-between;
+    padding-top: var(--space-sm);
+}
+
+.resumo-pessoal {
+    margin: var(--space-md);
+}
+
 .marceneiro-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    align-items: start;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-md);
     margin: var(--space-md);
 }
 
 .marceneiro-card {
-    padding: var(--space-lg);
-    cursor: pointer;
-    transition: all var(--transition-normal);
-    text-align: center;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
 }
 
-.marceneiro-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-glow);
+.marceneiro-cabecalho {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: var(--space-md);
+    margin-bottom: var(--space-md);
 }
 
 .marceneiro-avatar {
-    width: 60px;
-    height: 60px;
+    flex: 0 0 40px;
+    height: 40px;
     border-radius: var(--radius-full);
     background: var(--accent-gradient);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: var(--font-size-xl);
+    font-size: var(--font-size-lg);
     font-weight: 700;
-    margin: 0 auto var(--space-md);
 }
 
-.marceneiro-name {
-    font-weight: 600;
+.marceneiro-saldo {
+    margin-left: auto;
+    text-align: right;
 }
 
-.marceneiro-balance {
-    font-size: var(--font-size-sm);
-    margin-top: var(--space-xs);
+.marceneiro-saldo strong {
+    display: block;
+    font-size: var(--font-size-md);
+}
+
+.marceneiro-valores {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-md);
+}
+
+.marceneiro-valores strong {
+    display: block;
+    font-size: var(--font-size-xl);
+    color: var(--text-primary);
+}
+
+@media (max-width: 767px) {
+    .tabs-admin, .tabs-pessoais {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .tabs-admin .tab, .tabs-pessoais .tab {
+        padding: var(--space-sm);
+    }
+
+    .tabs-pessoais .tab:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .marceneiro-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .marceneiro-card {
+        padding: var(--space-md);
+    }
+
+    .marceneiro-valores strong {
+        font-size: var(--font-size-lg);
+    }
 }
 
 /* History List */

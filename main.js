@@ -1,5 +1,6 @@
 // Main.js - Aplicação principal
-import * as api from './api.js';
+import * as api from './api.js?v=4';
+import { filtrarServicos, resumirMarceneiros } from './financeiro.js?v=4';
 
 // Estado global da aplicação
 const state = {
@@ -43,17 +44,26 @@ async function init() {
 }
 
 async function carregarDados() {
+    const usuario = state.usuario;
+    state.resumoFinanceiro = null;
     try {
-        if (state.usuario.tipo === 'admin') {
-            state.marceneiros = await api.getMarceneiros();
-            state.servicos = await api.getServicos();
-            state.estatisticas = await api.getEstatisticasAdmin();
-            state.saldosMarceneiros = await api.getSaldosMarceneiros();
-            state.produtosPendentes = await api.getProdutosPendentes(); // NOVO
+        if (usuario.tipo === 'admin') {
+            const [marceneiros, servicos] = await Promise.all([api.getMarceneiros(), api.getServicos()]);
+            if (state.usuario !== usuario) return;
+            state.marceneiros = marceneiros;
+            state.servicos = servicos;
+            state.estatisticas = api.getEstatisticasAdmin(servicos);
+            const produtos = await api.getProdutosPendentes();
+            if (state.usuario === usuario) state.produtosPendentes = produtos;
         } else {
-            state.servicos = await api.getServicos({ marceneiro_id: state.usuario.id });
-            state.servicosNovos = await api.getServicosNovos(state.usuario.id);
-            state.resumoFinanceiro = await api.getResumoFinanceiro(state.usuario.id);
+            if (!usuario.id) throw new Error('Marceneiro sem identificação');
+            const servicos = await api.getServicos({ marceneiro_id: usuario.id });
+            if (state.usuario !== usuario) return;
+            state.servicos = servicos;
+            state.servicosNovos = servicos.filter(s => s.visualizado === false).length;
+            const pagamentos = await api.getValesMarceneiros(usuario.id);
+            if (state.usuario !== usuario) return;
+            [state.resumoFinanceiro] = resumirMarceneiros([usuario], servicos, pagamentos, 'todos');
         }
     } catch (error) {
         console.error('Erro ao carregar dados:', error);
@@ -71,6 +81,11 @@ function renderLoading() {
 }
 
 function renderLogin() {
+    state.servicos = [];
+    state.marceneiros = [];
+    state.resumoFinanceiro = null;
+    state.servicosNovos = 0;
+    state.filtroAdmin = 'todos';
     document.getElementById('app').innerHTML = `
         <div class="login-page">
             <img src="logo.jpg" alt="JMC Madeiras" class="login-brand-img">
@@ -128,6 +143,7 @@ async function handleLogin(e) {
 }
 
 function renderDashboard() {
+    if (!state.usuario) return;
     if (state.usuario.tipo === 'admin') {
         renderAdminDashboard();
     } else {
@@ -183,7 +199,7 @@ function renderAdminDashboard() {
                 </div>
             </div>
             
-            <div class="tabs">
+            <div class="tabs tabs-admin">
                 <button class="tab active" data-tab="servicos">Serviços</button>
                 <button class="tab" data-tab="produtos">
                     Produtos Pendentes
@@ -215,7 +231,7 @@ function renderAdminDashboard() {
             } else if (tabName === 'produtos') {
                 document.getElementById('tab-content').innerHTML = renderProdutosTab();
             } else if (tabName === 'marceneiros') {
-                document.getElementById('tab-content').innerHTML = renderMarceneirosTab();
+                renderMarceneirosTab();
             } else if (tabName === 'pagamentos') {
                 document.getElementById('tab-content').innerHTML = renderPagamentosTab();
             }
@@ -224,16 +240,7 @@ function renderAdminDashboard() {
 }
 
 function renderServicosTab() {
-    let servicosFiltrados = state.servicos;
-
-    if (state.filtroAdmin === 'pago') {
-        servicosFiltrados = state.servicos.filter(s => s.pago);
-    } else {
-        servicosFiltrados = state.servicos.filter(s => !s.pago);
-        if (state.filtroAdmin !== 'todos') {
-            servicosFiltrados = servicosFiltrados.filter(s => s.status === state.filtroAdmin);
-        }
-    }
+    const servicosFiltrados = filtrarServicos(state.servicos, state.filtroAdmin);
 
     if (servicosFiltrados.length === 0) {
         return `
@@ -284,19 +291,97 @@ window.toggleGrupoMarceneiro = function (grupoId) {
     arrow.textContent = isOpen ? '▶' : '▼';
 };
 
-function renderMarceneirosTab() {
-    return `
-        <div class="marceneiro-grid">
-            ${(state.saldosMarceneiros || []).map(m => `
-                <div class="card marceneiro-card" onclick="openMarceneiroModal('${m.id}')">
-                    <div class="marceneiro-avatar">${m.nome.charAt(0)}</div>
-                    <div class="marceneiro-name">${m.nome}</div>
-                    <div class="marceneiro-balance ${m.saldo >= 0 ? 'positive' : 'negative'}">
-                        ${formatarMoeda(m.saldo)}
-                    </div>
-                </div>
-            `).join('')}
+async function renderMarceneirosTab() {
+    if (state.usuario?.tipo !== 'admin') return;
+    const conteudo = document.getElementById('tab-content');
+    conteudo.innerHTML = '<div class="empty-state" role="status">Carregando produção e vales…</div>';
+    const carregando = conteudo.firstElementChild;
+    let pagamentos;
+    try {
+        pagamentos = await api.getValesMarceneiros();
+    } catch (error) {
+        console.error('Erro ao carregar movimentos:', error);
+        carregando.innerHTML = `
+            <p>Não foi possível carregar a produção e os vales.</p>
+            <button class="btn btn-secondary mt-sm">Tentar novamente</button>
+        `;
+        carregando.querySelector('button').onclick = renderMarceneirosTab;
+        return;
+    }
+    if (!carregando.isConnected) return;
+
+    const filtros = { todos: 'Total', pendente: 'Pendentes', andamento: 'Em andamento', concluido: 'A pagar', pago: 'Pagos' };
+    const resumos = resumirMarceneiros(state.marceneiros, state.servicos, pagamentos, state.filtroAdmin);
+    if (!resumos.length) {
+        conteudo.innerHTML = '<p class="empty-state">Nenhum marceneiro cadastrado.</p>';
+        return;
+    }
+
+    conteudo.innerHTML = `
+        <div class="resumo-legenda">
+            <h3>Produção e vales</h3>
+            <p>A produção soma os serviços do filtro <strong>${filtros[state.filtroAdmin]}</strong>.
+            Os vales são os pagamentos após o último acerto de cada marceneiro.</p>
         </div>
+        <div class="marceneiro-grid">
+            ${resumos.map(m => renderResumoMarceneiro(m)).join('')}
+        </div>
+        <p class="resumo-legenda">O saldo geral soma todos os serviços concluídos e desconta todos os pagamentos.
+            Para registrar um acerto, escreva “Prestação de contas” na observação do pagamento.</p>
+    `;
+}
+
+function renderResumoMarceneiro(m, pessoal = false) {
+    const quantidade = m.lancamentos.length;
+    const acerto = m.ultimoAcerto
+        ? `Último acerto em ${formatarData(m.ultimoAcerto)}`
+        : 'Sem acerto registrado · Histórico completo';
+    const nome = document.createElement('span');
+    nome.textContent = m.nome;
+    return `
+        <article class="card marceneiro-card">
+            <div class="marceneiro-cabecalho">
+                <div class="marceneiro-avatar" aria-hidden="true">${m.nome.charAt(0)}</div>
+                <h3>${pessoal ? 'Minha produção' : nome.innerHTML}</h3>
+                <div class="marceneiro-saldo">
+                    Saldo geral
+                    <strong class="finance-value ${m.saldo >= 0 ? 'positive' : 'negative'}">${formatarMoeda(m.saldo / 100)}</strong>
+                </div>
+            </div>
+            <div class="marceneiro-valores">
+                <div>
+                    Produção
+                    <strong>${formatarMoeda(m.producao / 100)}</strong>
+                    ${m.numServicos} ${m.numServicos === 1 ? 'serviço' : 'serviços'}${pessoal ? ' em aberto' : ''}
+                </div>
+                <div>
+                    Vales
+                    <strong>${formatarMoeda(m.vales / 100)}</strong>
+                    ${quantidade ? `Desde ${formatarData(m.lancamentos[0].data)}` : 'Nenhum vale'}
+                </div>
+            </div>
+            <div class="marceneiro-acerto">
+                <span>${acerto}</span>
+                ${quantidade ? `
+                    <details>
+                        <summary>Ver ${quantidade} ${quantidade === 1 ? 'vale' : 'vales'}</summary>
+                        ${m.lancamentos.map(p => `
+                            <div class="linha-vale">
+                                <span>${formatarData(p.data)}</span>
+                                <strong>${formatarMoeda(p.valor)}</strong>
+                            </div>
+                        `).join('')}
+                    </details>
+                ` : ''}
+            </div>
+            ${pessoal ? `
+                <details class="marceneiro-acerto">
+                    <summary>Ver totais do histórico</summary>
+                    <div class="linha-vale">Serviços concluídos <strong>${formatarMoeda(m.totalServicos / 100)}</strong></div>
+                    <div class="linha-vale">Pagamentos recebidos <strong>${formatarMoeda(m.totalPagamentos / 100)}</strong></div>
+                </details>
+            ` : ''}
+        </article>
     `;
 }
 
@@ -404,8 +489,7 @@ function renderPagamentosTab() {
 // ========== DASHBOARD MARCENEIRO ==========
 
 function renderMarceneiroDashboard() {
-    const resumo = state.resumoFinanceiro || { totalServicos: 0, totalPagamentos: 0, saldo: 0 };
-    const saldoClass = resumo.saldo >= 0 ? 'positive' : 'negative';
+    const resumo = state.resumoFinanceiro;
 
     document.getElementById('app').innerHTML = `
         <header class="header">
@@ -422,22 +506,16 @@ function renderMarceneiroDashboard() {
                 <div class="welcome-name">${state.usuario.nome}</div>
             </div>
             
-            <div class="card finance-card">
-                <div class="finance-row">
-                    <span class="finance-label">Serviços concluídos</span>
-                    <span class="finance-value positive">${formatarMoeda(resumo.totalServicos)}</span>
-                </div>
-                <div class="finance-row">
-                    <span class="finance-label">Pagamentos recebidos</span>
-                    <span class="finance-value">${formatarMoeda(resumo.totalPagamentos)}</span>
-                </div>
-                <div class="finance-row">
-                    <span class="finance-label"><strong>Saldo</strong></span>
-                    <span class="finance-value ${saldoClass}"><strong>${formatarMoeda(resumo.saldo)}</strong></span>
-                </div>
+            <div class="resumo-pessoal">
+                ${resumo ? renderResumoMarceneiro(resumo, true) : `
+                    <div class="card" role="alert">
+                        <p>Não foi possível carregar seu resumo financeiro.</p>
+                        <button class="btn btn-secondary mt-sm" onclick="location.reload()">Tentar novamente</button>
+                    </div>
+                `}
             </div>
-            
-            <div class="tabs">
+
+            <div class="tabs tabs-pessoais">
                 <button class="tab active" data-tab="pendentes">Pendentes</button>
                 <button class="tab" data-tab="andamento">Em Andamento</button>
                 <button class="tab" data-tab="concluidos">Concluídos</button>

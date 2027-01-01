@@ -42,25 +42,16 @@ export function onAuthChange(callback) {
 // ========== SERVIÇOS ==========
 
 export async function getServicos(filtros = {}) {
-    let query = supabase
-        .from('servicos')
-        .select(`
-            *,
-            marceneiro:usuarios!servicos_marceneiro_id_fkey(id, nome)
-        `)
-        .order('criado_em', { ascending: false });
+    return lerHistorico(() => {
+        let query = supabase
+            .from('servicos')
+            .select('*, marceneiro:usuarios!servicos_marceneiro_id_fkey(id, nome)')
+            .order('criado_em', { ascending: false });
 
-    if (filtros.marceneiro_id) {
-        query = query.eq('marceneiro_id', filtros.marceneiro_id);
-    }
-
-    if (filtros.status) {
-        query = query.eq('status', filtros.status);
-    }
-
-    const { data, error } = await query;
-    if (error) throw error;
-    return data;
+        if (filtros.marceneiro_id) query = query.eq('marceneiro_id', filtros.marceneiro_id);
+        if (filtros.status) query = query.eq('status', filtros.status);
+        return query;
+    });
 }
 
 export async function getServico(id) {
@@ -207,31 +198,6 @@ export async function deletePagamento(id) {
 
 // ========== FINANÇAS ==========
 
-export async function getResumoFinanceiro(marceneiro_id) {
-    // Total de serviços concluídos
-    const { data: servicos } = await supabase
-        .from('servicos')
-        .select('valor')
-        .eq('marceneiro_id', marceneiro_id)
-        .eq('status', 'concluido');
-
-    const totalServicos = servicos?.reduce((acc, s) => acc + parseFloat(s.valor || 0), 0) || 0;
-
-    // Total de pagamentos
-    const { data: pagamentos } = await supabase
-        .from('pagamentos')
-        .select('valor')
-        .eq('marceneiro_id', marceneiro_id);
-
-    const totalPagamentos = pagamentos?.reduce((acc, p) => acc + parseFloat(p.valor || 0), 0) || 0;
-
-    return {
-        totalServicos,
-        totalPagamentos,
-        saldo: totalServicos - totalPagamentos
-    };
-}
-
 export async function getHistoricoFinanceiro(marceneiro_id) {
     // Buscar serviços concluídos
     const { data: servicos } = await supabase
@@ -271,11 +237,7 @@ export async function getHistoricoFinanceiro(marceneiro_id) {
 
 // ========== ESTATÍSTICAS (ADMIN) ==========
 
-export async function getEstatisticasAdmin() {
-    const { data: servicos } = await supabase
-        .from('servicos')
-        .select('status, valor, pago');
-
+export function getEstatisticasAdmin(servicos) {
     const stats = {
         total: servicos?.filter(s => !s.pago).length || 0,
         pendentes: servicos?.filter(s => s.status === 'pendente' && !s.pago).length || 0,
@@ -288,19 +250,25 @@ export async function getEstatisticasAdmin() {
     return stats;
 }
 
-export async function getSaldosMarceneiros() {
-    const marceneiros = await getMarceneiros();
-    const saldos = [];
-
-    for (const m of marceneiros) {
-        const resumo = await getResumoFinanceiro(m.id);
-        saldos.push({
-            ...m,
-            ...resumo
-        });
+// O saldo geral precisa de todo o histórico, inclusive após o limite de linhas por consulta.
+async function lerHistorico(criarConsulta) {
+    const registros = [];
+    const tamanho = 500;
+    while (true) {
+        const { data, error } = await criarConsulta()
+            .order('id')
+            .range(registros.length, registros.length + tamanho - 1);
+        if (error) throw error;
+        registros.push(...data);
+        if (data.length < tamanho) return registros;
     }
+}
 
-    return saldos;
+export function getValesMarceneiros(marceneiroId) {
+    return lerHistorico(() => {
+        const query = supabase.from('pagamentos').select('marceneiro_id, valor, data, observacao');
+        return marceneiroId ? query.eq('marceneiro_id', marceneiroId) : query;
+    });
 }
 
 // ========== PRODUTOS PENDENTES ==========
